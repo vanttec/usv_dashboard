@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: USV dashboards
+    orgId: 1
+    folder: USV
+    type: file
+    disableDeletion: true
+    editable: true
+    options:
+      path: /var/lib/grafana/dashboards

@@ -1,0 +1,71 @@
+services:
+  influxdb:
+    image: influxdb:2.9.1
+    container_name: usv_influxdb
+    ports:
+      - "${HOST_BIND_IP:-127.0.0.1}:8086:8086"
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: ${INFLUX_USERNAME:?Set INFLUX_USERNAME in .env}
+      DOCKER_INFLUXDB_INIT_PASSWORD: ${INFLUX_PASSWORD:?Set INFLUX_PASSWORD in .env}
+      DOCKER_INFLUXDB_INIT_ORG: ${INFLUX_ORG:?Set INFLUX_ORG in .env}
+      DOCKER_INFLUXDB_INIT_BUCKET: ${INFLUX_BUCKET:?Set INFLUX_BUCKET in .env}
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ${INFLUX_TOKEN:?Set INFLUX_TOKEN in .env}
+    volumes:
+      - influxdb_data:/var/lib/influxdb2
+      - influxdb_config:/etc/influxdb2
+    healthcheck:
+      test: ["CMD", "influx", "ping", "--host", "http://localhost:8086"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana-oss
+    container_name: usv_grafana
+    ports:
+      - "${HOST_BIND_IP:-127.0.0.1}:3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:?Set GRAFANA_ADMIN_USER in .env}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD in .env}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_SECURITY_ALLOW_EMBEDDING: "false"
+      # Global floor for dashboard auto-refresh intervals (default 5s).
+      # Accepts units ms/s/m/h/d, e.g. "1s" or "500ms" for half-second refresh.
+      GF_DASHBOARDS_MIN_REFRESH_INTERVAL: "500ms"
+      INFLUX_ORG: ${INFLUX_ORG:?Set INFLUX_ORG in .env}
+      INFLUX_BUCKET: ${INFLUX_BUCKET:?Set INFLUX_BUCKET in .env}
+      INFLUX_TOKEN: ${INFLUX_TOKEN:?Set INFLUX_TOKEN in .env}
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      influxdb:
+        condition: service_healthy
+    restart: unless-stopped
+
+  telemetry_receiver:
+    build: .
+    container_name: usv_ros_influx_bridge
+    environment:
+      INFLUX_URL: http://influxdb:8086
+      INFLUX_TOKEN: ${INFLUX_TOKEN:?Set INFLUX_TOKEN in .env}
+      INFLUX_ORG: ${INFLUX_ORG:?Set INFLUX_ORG in .env}
+      INFLUX_BUCKET: ${INFLUX_BUCKET:?Set INFLUX_BUCKET in .env}
+      RADIO_DEVICE: ${RADIO_DEVICE:?Set RADIO_DEVICE in .env}
+      RADIO_BAUD: ${RADIO_BAUD:-115200}
+      RADIO_PROTOCOL_PROFILE: ${RADIO_PROTOCOL_PROFILE:-auto}
+    # devices:
+    #   - "${RADIO_DEVICE:-/dev/ttyUSB0}:/dev/radio"
+    depends_on:
+      influxdb:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  influxdb_data:
+  influxdb_config:
+  grafana_data:
